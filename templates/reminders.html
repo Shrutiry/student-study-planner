@@ -115,6 +115,7 @@
             padding: 20px;
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
             border-left: 5px solid #6c63ff;
+            transition: 0.25s ease;
         }
 
         .reminder-card.completed {
@@ -273,7 +274,6 @@
     {% include '_sidebar.html' %}
 
 
-
     <!-- ================================
          MAIN CONTENT
     ================================= -->
@@ -320,7 +320,6 @@
 
             <h2>➕ Add Reminder</h2>
 
-            <!-- 🛑 ADD ERROR MESSAGE BLOCK HERE -->
             {% if error %}
                 <div style="background-color: #f8d7da; color: #842029; padding: 10px 15px; border-radius: 6px; margin-bottom: 15px; border: 1px solid #f5c2c7;">
                      {{ error }}
@@ -405,6 +404,7 @@
                         {% if reminder['status'] == 'Completed' %}
                             completed
                         {% endif %}"
+                        id="reminder-card-{{ reminder['id'] }}"
                         data-reminder-id="{{ reminder['id'] }}">
 
                         <h3>
@@ -525,24 +525,15 @@
 
 <script>
 
-    /*
-     * Convert Flask reminders into
-     * safe JavaScript objects.
-     */
-
     const reminders = [
 
         {% for reminder in reminders %}
 
         {
             id: {{ reminder["id"] }},
-
             title: {{ reminder["title"]|tojson }},
-
             date: {{ reminder["reminder_date"]|tojson }},
-
             time: {{ reminder["reminder_time"]|tojson }},
-
             status: {{ reminder["status"]|tojson }}
         }
 
@@ -553,333 +544,177 @@
     ];
 
 
-    /*
-     * Local storage key.
-     *
-     * This prevents the same reminder
-     * from displaying again and again.
-     */
-
     function reminderAlreadyShown(id) {
-
-        return localStorage.getItem(
-            "reminder_shown_" + id
-        ) === "true";
-
+        return localStorage.getItem("reminder_shown_" + id) === "true";
     }
 
 
     function markReminderAsShown(id) {
-
-        localStorage.setItem(
-            "reminder_shown_" + id,
-            "true"
-        );
-
+        localStorage.setItem("reminder_shown_" + id, "true");
     }
 
 
     /*
-     * Enable browser notifications.
+     * Card UI ko turant 'Completed' mein badalne ka function
+     * (bina kisi click ke, jab reminder screen par due ho jaye)
      */
+    function markCardCompletedInUI(reminderId) {
+        const card = document.getElementById("reminder-card-" + reminderId);
+        if (!card) return;
+
+        card.classList.add("completed");
+
+        const statusBadge = card.querySelector(".reminder-status");
+        if (statusBadge) {
+            statusBadge.classList.remove("status-pending");
+            statusBadge.classList.add("status-completed");
+            statusBadge.innerHTML = "✅ Completed";
+        }
+
+        const completeBtn = card.querySelector(".complete-btn");
+        if (completeBtn) {
+            completeBtn.remove();
+        }
+    }
+
+
+    /*
+     * Backend database mein bhi status 'Completed' save karne ke liye
+     */
+    function persistAutoCompleteInDB(reminderId) {
+        fetch("/auto-complete-reminder/" + reminderId, {
+            method: "POST"
+        }).catch(function(err) {
+            console.warn("Could not sync auto-complete to DB:", err);
+        });
+    }
+
 
     async function enableNotifications() {
 
-        const button =
-            document.getElementById("notificationButton");
-
-        const status =
-            document.getElementById("notificationStatus");
-
-
-        /*
-         * Check whether browser supports
-         * Notification API.
-         */
+        const button = document.getElementById("notificationButton");
+        const status = document.getElementById("notificationStatus");
 
         if (!("Notification" in window)) {
-
-            status.innerHTML =
-                "❌ Your browser does not support notifications.";
-
+            status.innerHTML = "❌ Your browser does not support notifications.";
             button.classList.add("denied");
-
             return;
-
         }
 
-
         try {
-
-            const permission =
-                await Notification.requestPermission();
-
-
+            const permission = await Notification.requestPermission();
             updateNotificationStatus(permission);
 
-
             if (permission === "granted") {
-
-                /*
-                 * Test notification
-                 * immediately after permission.
-                 */
-
-                new Notification(
-                    "📚 Study Planner",
-                    {
-                        body:
-                            "✅ Notifications are enabled!"
-                    }
-                );
-
+                new Notification("📚 Study Planner", {
+                    body: "✅ Notifications are enabled!"
+                });
             }
-
         } catch (error) {
-
-            console.error(
-                "Notification permission error:",
-                error
-            );
-
-            status.innerHTML =
-                "❌ Could not enable notifications.";
-
+            console.error("Notification permission error:", error);
+            status.innerHTML = "❌ Could not enable notifications.";
         }
 
     }
 
-
-    /*
-     * Update notification button/status.
-     */
 
     function updateNotificationStatus(permission) {
 
-        const button =
-            document.getElementById("notificationButton");
-
-        const status =
-            document.getElementById("notificationStatus");
-
+        const button = document.getElementById("notificationButton");
+        const status = document.getElementById("notificationStatus");
 
         if (permission === "granted") {
-
-            button.innerHTML =
-                "✅ Notifications Enabled";
-
+            button.innerHTML = "✅ Notifications Enabled";
             button.classList.remove("denied");
-
             button.classList.add("enabled");
-
-            status.innerHTML =
-                "🟢 Browser notifications are enabled. Keep this page open for automatic reminders.";
-
+            status.innerHTML = "🟢 Browser notifications are enabled. Keep this page open for automatic reminders.";
         }
-
-
         else if (permission === "denied") {
-
-            button.innerHTML =
-                "❌ Notifications Blocked";
-
+            button.innerHTML = "❌ Notifications Blocked";
             button.classList.remove("enabled");
-
             button.classList.add("denied");
-
-            status.innerHTML =
-                "🔴 Notifications are blocked. Allow notifications for this website in your browser settings.";
-
+            status.innerHTML = "🔴 Notifications are blocked. Allow notifications for this website in your browser settings.";
         }
-
-
         else {
-
-            button.innerHTML =
-                "🔔 Enable Notifications";
-
+            button.innerHTML = "🔔 Enable Notifications";
             button.classList.remove("enabled");
             button.classList.remove("denied");
-
-            status.innerHTML =
-                "🟡 Click 'Enable Notifications' to allow study reminders.";
-
+            status.innerHTML = "🟡 Click 'Enable Notifications' to allow study reminders.";
         }
 
     }
 
 
-    /*
-     * Show visible popup on the webpage.
-     */
-
     function showReminderPopup(title) {
 
-        const popup =
-            document.getElementById("reminderPopup");
+        const popup = document.getElementById("reminderPopup");
+        const message = document.getElementById("popupMessage");
 
-        const message =
-            document.getElementById("popupMessage");
-
-
-        message.innerHTML =
-            "⏰ It's time to study: <strong>"
-            + escapeHtml(title)
-            + "</strong>";
-
-
+        message.innerHTML = "⏰ It's time to study: <strong>" + escapeHtml(title) + "</strong>";
         popup.classList.add("show");
 
-
-        /*
-         * Automatically close after
-         * 10 seconds.
-         */
-
         setTimeout(function() {
-
             popup.classList.remove("show");
-
         }, 10000);
 
     }
 
 
-    /*
-     * Close visible popup.
-     */
-
     function closeReminderPopup() {
-
-        document
-            .getElementById("reminderPopup")
-            .classList.remove("show");
-
+        document.getElementById("reminderPopup").classList.remove("show");
     }
 
-
-    /*
-     * Escape reminder title before
-     * inserting into HTML.
-     */
 
     function escapeHtml(text) {
-
-        const div =
-            document.createElement("div");
-
+        const div = document.createElement("div");
         div.textContent = text;
-
         return div.innerHTML;
-
     }
 
-
-    /*
-     * Check reminders.
-     */
 
     function checkReminders() {
 
         const now = new Date();
 
-
         reminders.forEach(function(reminder) {
 
-
-            /*
-             * Ignore completed reminders.
-             */
-
-            if (
-                reminder.status === "Completed"
-            ) {
-
+            if (reminder.status === "Completed") {
+                markCardCompletedInUI(reminder.id);
                 return;
-
             }
 
+            const timePart = reminder.time && reminder.time.length === 5
+                ? reminder.time + ":00"
+                : (reminder.time || "00:00:00");
+
+            const reminderDateTime = new Date(reminder.date + "T" + timePart);
 
             /*
-             * Create reminder date/time.
+             * Jab reminder ki date/time aa jaye (screen par due ho jaye):
+             * 1. Status ko 'Completed' mark karo (bina click kiye)
+             * 2. UI aur DB dono update karo
+             * 3. Popup aur browser notification dikhao
              */
+            if (now >= reminderDateTime) {
 
-            const reminderDateTime =
-                new Date(
-                    reminder.date
-                    + "T"
-                    + reminder.time
-                    + ":00"
-                );
+                reminder.status = "Completed";
+                markCardCompletedInUI(reminder.id);
+                persistAutoCompleteInDB(reminder.id);
 
+                if (!reminderAlreadyShown(reminder.id)) {
+                    console.log("Reminder is due & auto-completed:", reminder.title);
+                    markReminderAsShown(reminder.id);
+                    showReminderPopup(reminder.title);
 
-            /*
-             * Check whether reminder is due.
-             */
-
-            if (
-                now >= reminderDateTime
-                &&
-                !reminderAlreadyShown(reminder.id)
-            ) {
-
-                console.log(
-                    "Reminder is due:",
-                    reminder.title
-                );
-
-
-                /*
-                 * Mark first so it
-                 * cannot repeat.
-                 */
-
-                markReminderAsShown(
-                    reminder.id
-                );
-
-
-                /*
-                 * ALWAYS show visible
-                 * on-screen popup.
-                 */
-
-                showReminderPopup(
-                    reminder.title
-                );
-
-
-                /*
-                 * Also show browser
-                 * notification if allowed.
-                 */
-
-                if (
-                    "Notification" in window
-                    &&
-                    Notification.permission === "granted"
-                ) {
-
-                    try {
-
-                        new Notification(
-                            "📚 Study Planner Reminder",
-                            {
-                                body:
-                                    "⏰ It's time to study: "
-                                    + reminder.title
-                            }
-                        );
-
-                    } catch (error) {
-
-                        console.error(
-                            "Browser notification error:",
-                            error
-                        );
-
+                    if ("Notification" in window && Notification.permission === "granted") {
+                        try {
+                            new Notification("📚 Study Planner Reminder", {
+                                body: "⏰ It's time to study: " + reminder.title
+                            });
+                        } catch (error) {
+                            console.error("Browser notification error:", error);
+                        }
                     }
-
                 }
 
             }
@@ -889,48 +724,18 @@
     }
 
 
-    /*
-     * Check notification permission
-     * when page loads.
-     */
+    document.addEventListener("DOMContentLoaded", function() {
 
-    document.addEventListener(
-        "DOMContentLoaded",
-        function() {
-
-            if ("Notification" in window) {
-
-                updateNotificationStatus(
-                    Notification.permission
-                );
-
-            } else {
-
-                updateNotificationStatus(
-                    "unsupported"
-                );
-
-            }
-
-
-            /*
-             * Check immediately.
-             */
-
-            checkReminders();
-
-
-            /*
-             * Then check every 5 seconds.
-             */
-
-            setInterval(
-                checkReminders,
-                5000
-            );
-
+        if ("Notification" in window) {
+            updateNotificationStatus(Notification.permission);
+        } else {
+            updateNotificationStatus("unsupported");
         }
-    );
+
+        checkReminders();
+        setInterval(checkReminders, 5000);
+
+    });
 
 </script>
 
