@@ -1017,11 +1017,34 @@ def delete_goal(goal_id):
 # REMINDERS
 # =========================================================
 
+def sync_due_reminders(connection, user_id):
+    now = datetime.now()
+    today_str = now.strftime("%Y-%m-%d")
+    now_time_str = now.strftime("%H:%M")
+
+    connection.execute("""
+        UPDATE reminders
+        SET status = 'Completed'
+        WHERE user_id = ?
+          AND status != 'Completed'
+          AND (
+              reminder_date < ?
+              OR (
+                  reminder_date = ?
+                  AND COALESCE(NULLIF(reminder_time, ''), '23:59') <= ?
+              )
+          )
+    """, (user_id, today_str, today_str, now_time_str))
+
+
 @app.route("/reminders")
 @login_required
 def reminders():
     user_id = session["user_id"]
     connection = get_db()
+
+    sync_due_reminders(connection, user_id)
+    connection.commit()
 
     reminders = connection.execute("""
         SELECT *
@@ -1046,7 +1069,7 @@ def reminders():
 @login_required
 def add_reminder():
     user_id = session["user_id"]
-    title = request.form["title"]
+    title = request.form["title"].strip()
     reminder_date = request.form["reminder_date"]
     reminder_time = request.form["reminder_time"]
 
@@ -1054,6 +1077,9 @@ def add_reminder():
     today_str = date.today().isoformat()
     if reminder_date < today_str:
         connection = get_db()
+        sync_due_reminders(connection, user_id)
+        connection.commit()
+
         reminders = connection.execute("""
             SELECT * FROM reminders WHERE user_id = ? ORDER BY reminder_date, reminder_time
         """, (user_id,)).fetchall()
@@ -1065,13 +1091,11 @@ def add_reminder():
             error="❌ Reminder date cannot be in the past!"
         )
 
-    
-
     connection = get_db()
     connection.execute("""
         INSERT INTO reminders
-        (user_id, title, reminder_date, reminder_time)
-        VALUES (?, ?, ?, ?)
+        (user_id, title, reminder_date, reminder_time, status)
+        VALUES (?, ?, ?, ?, 'Pending')
     """, (
         user_id,
         title,
@@ -1079,6 +1103,7 @@ def add_reminder():
         reminder_time
     ))
 
+    sync_due_reminders(connection, user_id)
     connection.commit()
     connection.close()
 
@@ -1095,16 +1120,77 @@ def complete_reminder(reminder_id):
     user_id = session["user_id"]
     connection = get_db()
 
-    connection.execute("""
-        UPDATE reminders
-        SET status = 'Completed'
+    reminder = connection.execute("""
+        SELECT *
+        FROM reminders
         WHERE id = ? AND user_id = ?
-    """, (reminder_id, user_id))
+    """, (reminder_id, user_id)).fetchone()
 
-    connection.commit()
+    if reminder:
+        now = datetime.now()
+        today_str = now.strftime("%Y-%m-%d")
+        now_time_str = now.strftime("%H:%M")
+        r_time = (reminder["reminder_time"] or "00:00")[:5]
+
+        is_due = (
+            reminder["reminder_date"] < today_str
+            or (reminder["reminder_date"] == today_str and r_time <= now_time_str)
+        )
+
+        if is_due:
+            connection.execute("""
+                UPDATE reminders
+                SET status = 'Completed'
+                WHERE id = ? AND user_id = ?
+            """, (reminder_id, user_id))
+            connection.commit()
+        else:
+            flash(
+                f"⏳ '{reminder['title']}' is scheduled for {reminder['reminder_date']} at {r_time}. It stays Pending until its reminder time arrives.",
+                "warning"
+            )
+
     connection.close()
-
     return redirect("/reminders")
+
+
+# =========================================================
+# AUTO-COMPLETE REMINDER (FROM FRONTEND)
+# =========================================================
+
+@app.route("/auto-complete-reminder/<int:reminder_id>", methods=["POST"])
+@login_required
+def auto_complete_reminder(reminder_id):
+    user_id = session["user_id"]
+    connection = get_db()
+
+    reminder = connection.execute("""
+        SELECT *
+        FROM reminders
+        WHERE id = ? AND user_id = ?
+    """, (reminder_id, user_id)).fetchone()
+
+    if reminder:
+        now = datetime.now()
+        today_str = now.strftime("%Y-%m-%d")
+        now_time_str = now.strftime("%H:%M")
+        r_time = (reminder["reminder_time"] or "00:00")[:5]
+
+        is_due = (
+            reminder["reminder_date"] < today_str
+            or (reminder["reminder_date"] == today_str and r_time <= now_time_str)
+        )
+
+        if is_due:
+            connection.execute("""
+                UPDATE reminders
+                SET status = 'Completed'
+                WHERE id = ? AND user_id = ?
+            """, (reminder_id, user_id))
+            connection.commit()
+
+    connection.close()
+    return {"status": "ok"}
 
 
 # =========================================================
@@ -1126,9 +1212,6 @@ def delete_reminder(reminder_id):
     connection.close()
 
     return redirect("/reminders")
-
-
-
 
 
  #===========================================================
