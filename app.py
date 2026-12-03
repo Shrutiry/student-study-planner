@@ -16,6 +16,13 @@ from functools import wraps
 
 app = Flask(__name__)
 app.secret_key = "change-this-to-a-long-random-secret"
+# CLOUDINARY CONFIGURATION
+cloudinary.config(
+    cloud_name=os.environ.get("CLOUDINARY_CLOUD_NAME"),
+    api_key=os.environ.get("CLOUDINARY_API_KEY"),
+    api_secret=os.environ.get("CLOUDINARY_API_SECRET"),
+    secure=True
+)
 
 def login_required(view_function):
     @wraps(view_function)
