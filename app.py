@@ -136,6 +136,20 @@ def init_db():
             notes TEXT DEFAULT ''
         )
     """)
+        # ---------------- PDF NOTES ----------------
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS note_pdfs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            public_id TEXT NOT NULL,
+            secure_url TEXT NOT NULL,
+            extracted_text TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
 
     tables = [
         "tasks",
@@ -144,6 +158,7 @@ def init_db():
         "reminders",
         "study_sessions",
         "timetable"
+        "note_pdfs"
     ]
     owner = cursor.execute(
         "SELECT id FROM users ORDER BY id ASC LIMIT 1"
@@ -661,11 +676,20 @@ def notes():
     query += " ORDER BY created_at DESC"
 
     notes = connection.execute(query, parameters).fetchall()
+
+    pdf_notes = connection.execute("""
+        SELECT *
+        FROM note_pdfs
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+    """, (user_id,)).fetchall()
+
     connection.close()
 
     return render_template(
         "notes.html",
         notes=notes,
+        pdf_notes=pdf_notes,
         search=search,
         important=important
     )
@@ -703,6 +727,156 @@ def add_note():
     return redirect("/notes")
 
 
+# =========================================================
+# UPLOAD PDF NOTE
+# =========================================================
+
+@app.route("/upload-pdf", methods=["POST"])
+@login_required
+def upload_pdf():
+
+    user_id = session["user_id"]
+
+    title = request.form.get("title", "").strip()
+    subject = request.form.get("subject", "").strip()
+    pdf_file = request.files.get("pdf_file")
+
+    if not title or not subject or not pdf_file:
+        flash("Please fill all fields and select a PDF.")
+        return redirect(url_for("notes"))
+
+    if not pdf_file.filename.lower().endswith(".pdf"):
+        flash("Only PDF files are allowed.")
+        return redirect(url_for("notes"))
+
+    pdf_data = pdf_file.read()
+
+    if not pdf_data.startswith(b"%PDF-"):
+        flash("Invalid PDF file.")
+        return redirect(url_for("notes"))
+
+    if len(pdf_data) > 10 * 1024 * 1024:
+        flash("PDF size must be less than 10 MB.")
+        return redirect(url_for("notes"))
+
+    try:
+        pdf_document = fitz.open(stream=pdf_data, filetype="pdf")
+
+        extracted_text = "\n".join(
+            page.get_text() for page in pdf_document
+        )
+
+        pdf_document.close()
+
+        upload_result = cloudinary.uploader.upload(
+            pdf_data,
+            resource_type="raw",
+            folder="student_study_planner/pdfs",
+            public_id=uuid.uuid4().hex,
+            format="pdf"
+        )
+
+        connection = get_db()
+
+        connection.execute("""
+            INSERT INTO note_pdfs
+            (user_id, title, subject, filename,
+             public_id, secure_url, extracted_text)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            user_id,
+            title,
+            subject,
+            pdf_file.filename,
+            upload_result["public_id"],
+            upload_result["secure_url"],
+            extracted_text
+        ))
+
+        connection.commit()
+        connection.close()
+
+        flash("PDF uploaded successfully!")
+
+    except Exception as error:
+        print("PDF upload error:", error)
+        flash("PDF upload failed. Please try again.")
+
+    return redirect(url_for("notes"))
+
+
+# =========================================================
+# VIEW PDF NOTE
+# =========================================================
+
+@app.route("/pdf/<int:pdf_id>/view")
+@login_required
+def view_pdf(pdf_id):
+
+    user_id = session["user_id"]
+
+    connection = get_db()
+
+    pdf = connection.execute("""
+        SELECT secure_url
+        FROM note_pdfs
+        WHERE id = ? AND user_id = ?
+    """, (pdf_id, user_id)).fetchone()
+
+    connection.close()
+
+    if pdf is None:
+        flash("PDF not found.")
+        return redirect(url_for("notes"))
+
+    return redirect(pdf["secure_url"])
+
+
+# =========================================================
+# DELETE PDF NOTE
+# =========================================================
+
+@app.route("/pdf/<int:pdf_id>/delete", methods=["POST"])
+@login_required
+def delete_pdf(pdf_id):
+
+    user_id = session["user_id"]
+
+    connection = get_db()
+
+    pdf = connection.execute("""
+        SELECT public_id
+        FROM note_pdfs
+        WHERE id = ? AND user_id = ?
+    """, (pdf_id, user_id)).fetchone()
+
+    if pdf is None:
+        connection.close()
+        flash("PDF not found.")
+        return redirect(url_for("notes"))
+
+    try:
+        cloudinary.uploader.destroy(
+            pdf["public_id"],
+            resource_type="raw",
+            invalidate=True
+        )
+
+        connection.execute("""
+            DELETE FROM note_pdfs
+            WHERE id = ? AND user_id = ?
+        """, (pdf_id, user_id))
+
+        connection.commit()
+        flash("PDF deleted successfully.")
+
+    except Exception as error:
+        print("PDF delete error:", error)
+        flash("Could not delete PDF. Please try again.")
+
+    connection.close()
+
+    return redirect(url_for("notes"))
 # =========================================================
 # EDIT NOTE
 # =========================================================
