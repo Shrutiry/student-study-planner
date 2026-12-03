@@ -28,7 +28,7 @@
 
         
 
-        <!-- ADD NOTE -->
+        <!-- ADD Text NOTE -->
         <div class="form-card">
 
             <h2>Add New Note</h2>
@@ -77,6 +77,48 @@
 
         </div>
 
+
+        <!-- ADD PDF NOTE -->
+<div class="form-card">
+
+    <h2>Add PDF Note</h2>
+
+    <form action="{{ url_for('upload_pdf') }}"
+          method="POST"
+          enctype="multipart/form-data">
+
+        <label>PDF Title</label>
+        <input
+            type="text"
+            name="title"
+            placeholder="Example: Python Unit 1"
+            required
+        >
+
+        <label>Subject</label>
+        <input
+            type="text"
+            name="subject"
+            placeholder="Example: Python"
+            required
+        >
+
+        <label>Select PDF File</label>
+        <input
+            type="file"
+            name="pdf_file"
+            accept=".pdf,application/pdf"
+            required
+        >
+
+        <button type="submit" class="primary-btn">
+            <i class="fa-solid fa-file-pdf"></i>
+            Upload PDF
+        </button>
+
+    </form>
+
+</div>
         <!-- SEARCH NOTES -->
         <div class="search-box">
 
