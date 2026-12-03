@@ -157,7 +157,7 @@ def init_db():
         "goals",
         "reminders",
         "study_sessions",
-        "timetable"
+        "timetable",
         "note_pdfs"
     ]
     owner = cursor.execute(
