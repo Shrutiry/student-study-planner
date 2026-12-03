@@ -1,5 +1,10 @@
 import random
 import re
+import os
+import uuid
+import fitz
+import cloudinary
+import cloudinary.uploader
 from flask import (
     Flask, render_template, request, redirect,
     session, url_for, session , flash
