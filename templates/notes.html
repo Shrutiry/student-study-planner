@@ -235,6 +235,71 @@
             {% endif %}
 
         </section>
+        <!-- PDF NOTES -->
+<section class="section">
+
+    <h2>Your PDF Notes</h2>
+
+    {% if pdf_notes %}
+
+        <div class="notes-grid">
+
+            {% for pdf in pdf_notes %}
+
+                <div class="note-card">
+
+                    <div class="note-header">
+                        <h3>
+                            <i class="fa-solid fa-file-pdf"></i>
+                            {{ pdf["title"] }}
+                        </h3>
+                    </div>
+
+                    <p class="subject">{{ pdf["subject"] }}</p>
+
+                    <p class="note-content">
+                        {{ pdf["filename"] }}
+                    </p>
+
+                    <div class="actions">
+
+                        <a
+                            href="{{ url_for('view_pdf', pdf_id=pdf['id']) }}"
+                            target="_blank"
+                            class="primary-btn"
+                        >
+                            <i class="fa-solid fa-eye"></i>
+                            View PDF
+                        </a>
+
+                        <form
+                            action="{{ url_for('delete_pdf', pdf_id=pdf['id']) }}"
+                            method="POST"
+                            onsubmit="return confirm('Delete this PDF?')"
+                        >
+                            <button type="submit" class="delete-btn">
+                                <i class="fa-solid fa-trash"></i>
+                                Delete
+                            </button>
+                        </form>
+
+                    </div>
+
+                </div>
+
+            {% endfor %}
+
+        </div>
+
+    {% else %}
+
+        <div class="empty-box">
+            No PDF notes uploaded yet.
+        </div>
+
+    {% endif %}
+
+</section>
 
     </main>
 
