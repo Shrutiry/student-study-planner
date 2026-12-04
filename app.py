@@ -885,7 +885,7 @@ def delete_pdf(pdf_id):
 
 @app.route("/pdf/<int:pdf_id>/quiz", methods=["GET", "POST"])
 @login_required
-def pdf_quiz():
+def pdf_quiz(pdf_id):
 
     pdf_id = request.view_args["pdf_id"]
     user_id = session["user_id"]
