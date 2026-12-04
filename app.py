@@ -877,6 +877,129 @@ def delete_pdf(pdf_id):
     connection.close()
 
     return redirect(url_for("notes"))
+
+
+# =========================================================
+# PDF NOTE QUIZ
+# =========================================================
+
+@app.route("/pdf/<int:pdf_id>/quiz", methods=["GET", "POST"])
+@login_required
+def pdf_quiz():
+
+    pdf_id = request.view_args["pdf_id"]
+    user_id = session["user_id"]
+
+    connection = get_db()
+
+    pdf = connection.execute("""
+        SELECT *
+        FROM note_pdfs
+        WHERE id = ? AND user_id = ?
+    """, (pdf_id, user_id)).fetchone()
+
+    connection.close()
+
+    if pdf is None:
+        flash("PDF note not found.")
+        return redirect(url_for("notes"))
+
+    if request.method == "GET":
+
+        text = pdf["extracted_text"] or ""
+
+        sentences = re.split(r'[.!?]+', text)
+
+        words = list(set(
+            word.lower()
+            for word in re.findall(r'\b[a-zA-Z]{5,}\b', text)
+        ))
+
+        stopwords = {
+            "about", "after", "again", "being", "between",
+            "could", "their", "there", "these", "those",
+            "which", "where", "while", "would", "through",
+            "because", "should", "other", "under", "using"
+        }
+
+        words = [w for w in words if w not in stopwords]
+
+        questions = []
+
+        for sentence in sentences:
+            sentence = sentence.strip()
+            candidates = [
+                w for w in re.findall(r'\b[a-zA-Z]{5,}\b', sentence)
+                if w.lower() in words
+            ]
+
+            if not candidates:
+                continue
+
+            answer = random.choice(candidates)
+
+            distractors = [
+                w for w in words if w.lower() != answer.lower()
+            ]
+
+            if len(distractors) < 3:
+                continue
+
+            options = random.sample(distractors, 3) + [answer]
+            random.shuffle(options)
+
+            question_text = re.sub(
+                r'\b' + re.escape(answer) + r'\b',
+                "________",
+                sentence,
+                count=1,
+                flags=re.IGNORECASE
+            )
+
+            questions.append({
+                "question": question_text,
+                "options": options,
+                "answer": answer
+            })
+
+            if len(questions) == 5:
+                break
+
+        if not questions:
+            flash("This PDF does not contain enough readable text to generate a quiz.")
+            return redirect(url_for("notes"))
+
+        session["pdf_quiz_questions"] = questions
+        session["pdf_quiz_id"] = pdf_id
+
+        return render_template(
+            "pdf_quiz.html",
+            pdf=pdf,
+            questions=questions,
+            score=None
+        )
+
+    questions = session.get("pdf_quiz_questions", [])
+
+    if session.get("pdf_quiz_id") != pdf_id or not questions:
+        flash("Please generate the quiz again.")
+        return redirect(url_for("notes"))
+
+    score = 0
+
+    for i, question in enumerate(questions):
+        selected = request.form.get(f"question_{i}")
+
+        if selected == question["answer"]:
+            score += 1
+
+    return render_template(
+        "pdf_quiz.html",
+        pdf=pdf,
+        questions=questions,
+        score=score
+    )
+
 # =========================================================
 # EDIT NOTE
 # =========================================================
