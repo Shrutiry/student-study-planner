@@ -1,1 +1,88 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Quiz - {{ pdf["title"] }}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>
+        <i class="fa-solid fa-file-pdf"></i>
+        PDF Quiz
+    </h1>
+
+    <h2>{{ pdf["title"] }}</h2>
+    <p>Subject: {{ pdf["subject"] }}</p>
+
+    {% if score is not none %}
+
+        <div class="form-card">
+            <h2>Quiz Result</h2>
+            <h3>Your Score: {{ score }} / {{ questions|length }}</h3>
+
+            <a href="{{ url_for('notes') }}" class="primary-btn">
+                Back to Notes
+            </a>
+        </div>
+
+    {% else %}
+
+        <form method="POST">
+
+            {% for question in questions %}
+
+                <div class="form-card">
+
+                    <h3>
+                        Question {{ loop.index }}
+                    </h3>
+
+                    <p>{{ question["question"] }}</p>
+
+                    {% set question_index = loop.index0 %}
+                  
+                    {% for option in question["options"] %}
+
+
+
+                        <label>
+                            <input
+                                type="radio"
+                                name="question_{{question_index }}"
+                                value="{{ option }}"
+                                required
+                            >
+                            {{ option }}
+                        </label>
+                        <br>
+
+                    {% endfor %}
+
+                </div>
+
+            {% endfor %}
+
+            <button type="submit" class="primary-btn">
+                Submit Quiz
+            </button>
+
+        </form>
+
+    {% endif %}
+
+</div>
+
+</body>
+</html>
+
