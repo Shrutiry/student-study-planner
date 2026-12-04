@@ -260,17 +260,28 @@
                     <p class="note-content">
                         {{ pdf["filename"] }}
                     </p>
-
                     <div class="actions">
 
-                        <a
-                            href="{{ url_for('view_pdf', pdf_id=pdf['id']) }}"
-                            target="_blank"
+                       <!-- GENERATE QUIZ -->
+                       <a
+                            href="{{ url_for('pdf_quiz', pdf_id=pdf['id']) }}"
                             class="primary-btn"
                         >
-                            <i class="fa-solid fa-eye"></i>
-                            View PDF
+                            <i class="fa-solid fa-circle-question"></i>
+                            Generate Quiz
                         </a>
+
+                        <!-- VIEW PDF -->
+                        <a
+                             href="{{ url_for('view_pdf', pdf_id=pdf['id']) }}"
+                             target="_blank"
+                             class="primary-btn"
+                        >
+                             <i class="fa-solid fa-eye"></i>
+                             View PDF
+                        </a>
+
+                        
 
                         <form
                             action="{{ url_for('delete_pdf', pdf_id=pdf['id']) }}"
